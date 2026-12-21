@@ -441,7 +441,7 @@ $('#btn-make').addEventListener('click',async function(){
   btn.disabled=false;
 });
 /* ---------- Supabase: Anmeldung und Buchfahrpläne holen ---------- */
-var DEFAULTS={url:'https://rzaqzrdyhvsiopdjijlb.supabase.co',key:'sb_publishable_0rrIVXPIJ5xg1uNvPhg-Tw_4hHXGMes',bucket:'Buchfahrplätze'};   // Hier die Werte des Projekts eintragen, damit sie nicht jeder eingeben muss.
+var DEFAULTS={url:'https://rzaqzrdyhvsiopdjijlb.supabase.co',key:'sb_publishable_0rrIVXPIJ5xg1uNvPhg-Tw_4hHXGMes',bucket:'Buchfahrplaene'};   // Hier die Werte des Projekts eintragen, damit sie nicht jeder eingeben muss.
 var CFG=Object.assign({},DEFAULTS);
 try{var sv=JSON.parse(localStorage.getItem('bfpl-cfg')||'{}');['url','key','bucket'].forEach(function(k){if(sv[k])CFG[k]=sv[k]});}catch(e){}
 var TOKEN=null;try{TOKEN=sessionStorage.getItem('bfpl-token');}catch(e){}
