@@ -241,7 +241,7 @@ async function readFplo(file){
     if(/^(Entfallene Betriebsstellen|4\. Ergänzungen)/.test(all[k]))break;
     rows.push(all[k]);
   }
-  var TIME=/\s+(?:\d{1,2}\.)?\d{2}(?=\s|$)/;
+  var TIME=/\s+(?:\d{1,2}[.:])?\d{2}(?=\s|$)/;
   var markers=[],cur='',last='',prevComma=false;
   rows.forEach(function(l){
     if(prevComma){prevComma=/,$/.test(l);return;}
@@ -292,20 +292,20 @@ function plan(){
     var s=b.p2i[m.page];
     if(!s){seg.warn.push('Seite '+m.page+' gibt es im Buchfahrplan '+m.nr+' nicht.');return;}
     var sec=b.pages[s-1].section,e=null;
-    if(next&&next.nr===m.nr){
+    var key=norm(endStation),secEnd=sec>=0?b.sections[sec].end:s;
+    /* 1. Weiterblättern bis zur Seite, auf der die nächste Betriebsstelle mit Eintrag steht. */
+    for(var p=s;p<=secEnd&&e===null;p++){if(b.pages[p-1].keys.has(key))e=p;}
+    if(e===null&&key.length>=5){
+      for(var q=s;q<=secEnd&&e===null;q++){
+        b.pages[q-1].keys.forEach(function(k){if(e===null&&k.length>=5&&(k.indexOf(key)>=0||key.indexOf(k)>=0))e=q;});
+      }
+    }
+    /* 2. Steht der Name nicht auf den Seiten, gilt die Seite des nächsten Eintrags als Grenze. */
+    if(e===null&&next&&next.nr===m.nr){
       var ni=b.p2i[next.page];
       if(ni&&ni>s&&b.pages[ni-1].section===sec)e=ni-1;
     }
-    if(e===null){
-      var key=norm(endStation),secEnd=sec>=0?b.sections[sec].end:s;
-      for(var p=s;p<=secEnd&&e===null;p++){if(b.pages[p-1].keys.has(key))e=p;}
-      if(e===null&&key.length>=5){
-        for(var q=s;q<=secEnd&&e===null;q++){
-          b.pages[q-1].keys.forEach(function(k){if(e===null&&(k.indexOf(key)>=0||key.indexOf(k)>=0)&&k.length>=5)e=q;});
-        }
-      }
-      if(e===null){e=s;seg.warn.push('Das Ende „'+endStation+'“ steht nicht im Abschnitt. Nur die Startseite ist eingetragen, bitte Seiten prüfen.');}
-    }
+    if(e===null){e=s;seg.warn.push('Das Ende „'+endStation+'“ steht nicht im Abschnitt. Nur die Startseite ist eingetragen, bitte Seiten prüfen.');}
     for(var x=s;x<=e;x++)seg.idxs.push(x);
     seg.text=pagesToText(b,seg.idxs);
   });
@@ -441,7 +441,7 @@ $('#btn-make').addEventListener('click',async function(){
   btn.disabled=false;
 });
 /* ---------- Supabase: Anmeldung und Buchfahrpläne holen ---------- */
-var DEFAULTS={url:'https://rzaqzrdyhvsiopdjijlb.supabase.co',key:'sb_publishable_0rrIVXPIJ5xg1uNvPhg-Tw_4hHXGMes',bucket:'Buchfahrplaene'};   // Hier die Werte des Projekts eintragen, damit sie nicht jeder eingeben muss.
+var DEFAULTS={url:'',key:'',bucket:'buchfahrplaene'};   // Hier die Werte des Projekts eintragen, damit sie nicht jeder eingeben muss.
 var CFG=Object.assign({},DEFAULTS);
 try{var sv=JSON.parse(localStorage.getItem('bfpl-cfg')||'{}');['url','key','bucket'].forEach(function(k){if(sv[k])CFG[k]=sv[k]});}catch(e){}
 var TOKEN=null;try{TOKEN=sessionStorage.getItem('bfpl-token');}catch(e){}
@@ -456,12 +456,14 @@ async function sbLogin(mail,pw){
   var j=await r.json();TOKEN=j.access_token;
   try{sessionStorage.setItem('bfpl-token',TOKEN);}catch(e){}
 }
+var SBINFO=-1;
 async function sbFind(nr){
-  var r=await fetch(base()+'/storage/v1/object/list/'+encodeURIComponent(CFG.bucket),{method:'POST',headers:Object.assign({'Content-Type':'application/json'},hdrs()),body:JSON.stringify({prefix:'',limit:200,offset:0,search:nr,sortBy:{column:'name',order:'asc'}})});
+  var r=await fetch(base()+'/storage/v1/object/list/'+encodeURIComponent(CFG.bucket),{method:'POST',headers:Object.assign({'Content-Type':'application/json'},hdrs()),body:JSON.stringify({prefix:'',limit:1000,offset:0,sortBy:{column:'name',order:'asc'}})});
   if(r.status===401||r.status===403){var e=new Error('auth');e.auth=true;throw e;}
   if(!r.ok)throw new Error('Der Bucket „'+CFG.bucket+'“ lässt sich nicht lesen (Status '+r.status+').');
   var list=await r.json(),re=new RegExp('(^|\\D)'+nr+'(\\D|$)');
   var hit=list.filter(function(o){return o.name&&/\.pdf$/i.test(o.name)&&re.test(o.name)});
+  if(!hit.length)SBINFO=list.length;
   return hit[0]||null;
 }
 async function sbGet(name){
@@ -482,7 +484,7 @@ async function fromCache(c,nr){
 }
 async function loadFromSupabase(nr){
   var obj=await sbFind(nr);
-  if(!obj)throw new Error('Im Bucket „'+CFG.bucket+'“ gibt es keine PDF-Datei mit der Nummer '+nr+' im Namen.');
+  if(!obj)throw new Error('Im Bucket „'+CFG.bucket+'“ gibt es keine PDF-Datei mit der Nummer '+nr+' im Namen.'+(SBINFO===0?' Der Bucket erscheint leer. Entweder sind noch keine Dateien hochgeladen, oder die Richtlinie fehlt (SQL aus der README ausführen).':' Es wurden '+SBINFO+' Einträge gesehen, aber keiner passt. Der Dateiname muss die Nummer enthalten, zum Beispiel 2991.pdf oder 2991-13-12-2026.pdf, und auf .pdf enden.'));
   var key=CFG.url+'|'+CFG.bucket+'|'+obj.name+'|'+(obj.updated_at||'')+'|'+(obj.metadata&&obj.metadata.size||'');
   var c=await cacheGet(key);
   if(c)return fromCache(c,nr);
