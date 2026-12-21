@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buchfahrplan-Zusammensteller</title>
+<style>
+:root{
+  /* Layout: drei Schritte untereinander, Ergebnis als Tabelle mit Seitenvorschau. */
+  --bg:#f2f4f2; --panel:#ffffff; --ink:#1b2320; --mute:#5b6761; --line:#d3d9d5; --field:#f8faf8;
+  --accent:#0b5d4b; --accent-ink:#ffffff; --warn:#8a4b00; --warn-bg:#fff3e0; --bad:#a8231b; --ok:#1a7a43;
+  --font-ui:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --font-mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#121614; --panel:#1b211e; --ink:#e7ece9; --mute:#9aa7a0; --line:#2f3934; --field:#141917;
+    --accent:#52c7a4; --accent-ink:#07201a; --warn:#f0b35a; --warn-bg:#2d2412; --bad:#f28b82; --ok:#6fd49a;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#121614; --panel:#1b211e; --ink:#e7ece9; --mute:#9aa7a0; --line:#2f3934; --field:#141917;
+  --accent:#52c7a4; --accent-ink:#07201a; --warn:#f0b35a; --warn-bg:#2d2412; --bad:#f28b82; --ok:#6fd49a;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--font-ui)}
+h1,h2{margin:0;text-wrap:balance}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.top{padding:14px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.top h1{font-size:19px}
+.top p{margin:2px 0 0;color:var(--mute);font-size:13px}
+main{max-width:1080px;margin:0 auto;padding:16px;display:grid;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:12px;min-width:0}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;background:var(--field);color:var(--mute);cursor:pointer}
+.drop.over{border-color:var(--accent);color:var(--ink)}
+.drop input{display:none}
+.drop strong{color:var(--ink)}
+.btn{border:1px solid var(--line);background:var(--field);border-radius:6px;padding:8px 12px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn[disabled]{opacity:.5;cursor:default}
+.hint{color:var(--mute);font-size:13px;margin:0}
+.books{display:grid;gap:6px}
+.book{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--field)}
+.book b{font-variant-numeric:tabular-nums}
+.book .meta{color:var(--mute);font-size:13px;flex:1 1 200px}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent);width:0}
+.msg{border-radius:8px;padding:9px 12px;font-size:14px;border:1px solid var(--line)}
+.msg.warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn)}
+.msg.bad{color:var(--bad);border-color:var(--bad)}
+.facts{display:flex;flex-wrap:wrap;gap:6px 24px;font-size:14px}
+.facts span{color:var(--mute)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);border-bottom:1px solid var(--line);padding:6px 8px;white-space:nowrap}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+td input{width:120px;border:1px solid var(--line);background:var(--field);border-radius:6px;padding:5px 8px;font-variant-numeric:tabular-nums}
+td .w{color:var(--warn);font-size:13px;margin-top:3px}
+.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.check{display:flex;gap:8px;align-items:center}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+.login{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.login label{flex:1 1 200px}
+.setgrid{display:grid;gap:10px;margin:10px 0}
+label input[type=text],label input[type=url],label input[type=email],label input[type=password]{width:100%;border:1px solid var(--line);background:var(--field);border-radius:6px;padding:8px 10px}
+label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+summary{cursor:pointer;font-weight:600}
+.thumbs{display:flex;flex-wrap:wrap;gap:10px}
+.thumb{width:150px;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#fff;color:#222;font-size:12px}
+.thumb canvas{display:block;width:100%;height:auto}
+.thumb div{padding:3px 6px;background:var(--field);color:var(--ink);font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Buchfahrplan-Zusammensteller</h1>
+  <p>Aus der FpLO und den Buchfahrplänen entsteht ein PDF mit genau den Seiten für diese Fahrt. Alles läuft in deinem Browser, es wird nichts hochgeladen.</p>
+</header>
+<main>
+  <section class="card" id="card-login" hidden aria-labelledby="hl">
+    <h2 id="hl">Anmeldung</h2>
+    <p class="hint">Die Buchfahrpläne liegen geschützt bei Supabase. Melde dich mit deinem Zugang an.</p>
+    <div class="login">
+      <label>E-Mail <input id="lg-mail" type="email" autocomplete="username"></label>
+      <label>Passwort <input id="lg-pw" type="password" autocomplete="current-password"></label>
+      <button class="btn primary" id="lg-btn" type="button">Anmelden</button>
+    </div>
+    <p class="hint" id="lg-msg" role="status"></p>
+  </section>
+
+  <section class="card" aria-labelledby="h2">
+    <h2 id="h2">1 · FpLO hochladen</h2>
+    <label class="drop" id="drop-fp">
+      <input id="in-fp" type="file" accept="application/pdf">
+      <strong>FpLO-PDF hierher ziehen</strong> oder klicken. Die passenden Buchfahrplan-Seiten werden automatisch gesucht.
+    </label>
+    <div class="bar" id="bar" hidden><i id="bar-i"></i></div>
+    <div id="fp-msg" role="status"></div>
+  </section>
+
+  <section class="card" id="res" aria-labelledby="h3" hidden>
+    <h2 id="h3">2 · Ergebnis</h2>
+    <div class="facts" id="facts"></div>
+    <div id="warns"></div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Ab Betriebsstelle</th><th>Bis</th><th>Buchfahrplan</th><th>Seiten</th><th>Anzahl</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="hint">Die Seiten stehen so, wie sie unten im Buchfahrplan gedruckt sind. Du kannst sie ändern, zum Beispiel <code>288-290</code> oder <code>32, 33</code>. Die FpLO nennt nur, wo ein Buchfahrplan-Abschnitt beginnt. Wie weit er reicht, ermittelt das Tool aus den Betriebsstellen auf den Seiten.</p>
+    <div class="actions">
+      <button class="btn primary" id="btn-make" type="button">PDF erstellen (FpLO als erste Seite)</button>
+      <span class="hint" id="make-msg" role="status"></span>
+    </div>
+    <h2>Vorschau der Seiten</h2>
+    <div class="thumbs" id="thumbs"></div>
+  </section>
+  <details class="card" id="settings">
+    <summary>Quelle der Buchfahrpläne und eigene Dateien</summary>
+    <div class="setgrid">
+      <label>Supabase-Projekt-URL <input id="cf-url" type="url" placeholder="https://abcdefgh.supabase.co" autocomplete="off"></label>
+      <label>Öffentlicher Schlüssel (anon key) <input id="cf-key" type="text" autocomplete="off"></label>
+      <label>Bucket <input id="cf-bucket" type="text" autocomplete="off"></label>
+    </div>
+    <p class="hint">Der Schlüssel „anon“ ist dafür gedacht, in einer Webseite zu stehen. Den Schlüssel „service_role“ darfst du hier nie eintragen. Wer die Seite für andere bereitstellt, trägt die drei Werte oben im Quelltext unter <code>DEFAULTS</code> ein, dann müssen sie nicht jeder eingeben.</p>
+    <h2>Ohne Supabase: Buchfahrpläne selbst laden</h2>
+    <label class="drop" id="drop-bf">
+      <input id="in-bf" type="file" accept="application/pdf" multiple>
+      <strong>Buchfahrplan-PDFs hierher ziehen</strong> oder klicken.
+    </label>
+    <div class="books" id="books"></div>
+  </details>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script>
+(function(){
+'use strict';
+var $=function(s){return document.querySelector(s)};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+
+var WORKER='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+/* Von einem Webserver (GitHub Pages) läuft pdf.js in einem Hintergrund-Worker. Beim Öffnen als Datei geht das nicht, dort nimmt pdf.js den Ersatzweg. */
+pdfjsLib.GlobalWorkerOptions.workerSrc=/^https?:$/.test(location.protocol)?URL.createObjectURL(new Blob(['importScripts("'+WORKER+'");'],{type:'text/javascript'})):WORKER;
+
+var BF={};           // Buchfahrplan-Nummer -> Index
+var FP=null;         // eingelesene FpLO
+var PLAN=[];         // Abschnitte mit Seiten
+
+/* ---------- Text aus PDF-Seiten in Zeilen ---------- */
+function linesOf(items){
+  var rows=[];
+  items.forEach(function(it){
+    if(!it.str)return;
+    var y=it.transform[5],x=it.transform[4];
+    var r=rows.find(function(r){return Math.abs(r.y-y)<2.5});
+    if(!r){r={y:y,its:[]};rows.push(r);}
+    r.its.push({x:x,w:it.width,s:it.str});
+  });
+  rows.sort(function(a,b){return b.y-a.y});
+  return rows.map(function(r){
+    r.its.sort(function(a,b){return a.x-b.x});
+    var s='',end=null;
+    r.its.forEach(function(i){
+      if(end!==null&&i.x-end>1.5&&!/\s$/.test(s))s+=' ';
+      s+=i.s;end=i.x+i.w;
+    });
+    return s.replace(/\s+/g,' ').trim();
+  }).filter(Boolean);
+}
+function norm(s){return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');}
+async function pageLines(doc,n){var pg=await doc.getPage(n);var tc=await pg.getTextContent();return linesOf(tc.items);}
+function openDoc(buf){return pdfjsLib.getDocument({data:new Uint8Array(buf.slice(0))}).promise;}
+
+/* ---------- Buchfahrplan einlesen ---------- */
+var ST_RE=/^(.*?)\s+(?:-?\d+,\d\s+)?\d+\s+\d+\s+\d+\s+\d+$/;
+async function indexBfpl(file,onProg,forceNr){
+  var buf=await file.arrayBuffer();
+  var doc=await openDoc(buf);
+  var pages=[],p2i={},sections=[],cur=-1,nr=null;
+  for(var i=1;i<=doc.numPages;i++){
+    var lines=await pageLines(doc,i);
+    var printed=null;
+    for(var k=lines.length-1;k>=0;k--){
+      var m=lines[k].match(/^(\d{3,5})\s+Seite\s+(\d+)$/);
+      if(m){nr=nr||m[1];printed=+m[2];break;}
+    }
+    var si=lines.findIndex(function(l){return /^Strecke(\s|$)/.test(l)});
+    var mi=lines.findIndex(function(l){return /^Mbr für 30 km\/h/.test(l)});
+    if(si>=0&&mi>si){
+      var hdr=lines.slice(si+1,mi),nums=lines[si].replace(/^Strecke\s*/,'');
+      var title=nums?hdr.join(' '):hdr.slice(1).join(' ');
+      sections.push({start:i,end:i,title:title.trim()});
+      cur=sections.length-1;
+    }else if(cur>=0)sections[cur].end=i;
+    var keys=new Set(),names=[];
+    var add=function(n){n=n.replace(/\s*\)\s*$/,'').replace(/\s+/g,' ').trim();if(!n||/^\d/.test(n))return;names.push(n);keys.add(norm(n));};
+    lines.forEach(function(l,idx){
+      var mm=l.match(ST_RE);
+      if(mm)add(mm[1]);
+      else if(/^30 40 \d+ \d+ - ZF GSM-R/.test(l)){
+        var nx=lines[idx+1];
+        if(nx&&/^[A-Za-zÄÖÜäöüß][^0-9<>¥#=]*$/.test(nx)&&!/^(Asig|Esig|Zsig|Sbk|á)/.test(nx))add(nx);
+      }
+    });
+    pages.push({idx:i,printed:printed,section:cur,keys:keys,names:names});
+    if(printed!==null&&p2i[printed]===undefined)p2i[printed]=i;
+    if(i%20===0||i===doc.numPages)onProg(i/doc.numPages);
+  }
+  if(forceNr)nr=forceNr;
+  if(!nr){var fm=file.name.match(/(\d{3,5})/);nr=fm?fm[1]:file.name;}
+  var stn=new Set();pages.forEach(function(p){p.keys.forEach(function(k){stn.add(k)})});
+  return {nr:nr,name:file.name,buf:buf,doc:doc,pages:pages,p2i:p2i,sections:sections,nStations:stn.size};
+}
+
+/* ---------- FpLO einlesen ---------- */
+async function readFplo(file){
+  var buf=await file.arrayBuffer();
+  var doc=await openDoc(buf);
+  var all=[];
+  for(var i=1;i<=doc.numPages;i++){all=all.concat(await pageLines(doc,i));}
+  all=all.map(function(l){return l.replace(/ENTWURFSANSICHT/g,'').replace(/\s+/g,' ').trim()}).filter(function(l){return l&&!/^BauFplo_.*Seite \d+ von \d+$/.test(l)&&!/^\w+_.*-- Seite \d+ von \d+$/.test(l)});
+  var txt=all.join('\n');
+  var zug=(txt.match(/Zugnummer:\s*(.+)/)||[])[1]||'';
+  var tag=(txt.match(/Verkehrstag:\s*(\S+)/)||[])[1]||'';
+  var li=all.indexOf('Laufweg');
+  if(li<0)throw new Error('Im PDF steht keine Überschrift „Laufweg“. Ist das eine FpLO?');
+  var rows=[];
+  for(var k=li+1;k<all.length;k++){
+    if(/^(Entfallene Betriebsstellen|4\. Ergänzungen)/.test(all[k]))break;
+    rows.push(all[k]);
+  }
+  var TIME=/\s+(?:\d{1,2}\.)?\d{2}(?=\s|$)/;
+  var markers=[],cur='',last='',prevComma=false;
+  rows.forEach(function(l){
+    if(prevComma){prevComma=/,$/.test(l);return;}
+    var mk=l.match(/Bfpl\s+(\d+)\s+S\.\s*(\d+)\s+Sp\.\s*(\w+)/);
+    var cut=l.search(/\s+Bfpl\b/);
+    var head=cut>=0?l.slice(0,cut):l;
+    var tm=head.search(TIME);
+    var hasTime=tm>0;
+    var name=hasTime?head.slice(0,tm).trim():head.trim();
+    if(hasTime){cur=name;last=name;}
+    if(mk)markers.push({station:hasTime?name:cur,nr:mk[1],page:+mk[2],col:mk[3]});
+    prevComma=/,$/.test(l);
+  });
+  return {buf:buf,doc:doc,zug:zug,tag:tag,markers:markers,last:last,nRows:rows.length};
+}
+
+/* ---------- Seiten bestimmen ---------- */
+function pagesToText(b,idxs){
+  var pr=idxs.map(function(i){return b.pages[i-1].printed});
+  if(!pr.length)return '';
+  var out=[],s=pr[0],p=pr[0];
+  for(var i=1;i<=pr.length;i++){
+    if(i<pr.length&&pr[i]===p+1){p=pr[i];continue;}
+    out.push(s===p?String(s):s+'-'+p);
+    if(i<pr.length){s=pr[i];p=pr[i];}
+  }
+  return out.join(', ');
+}
+function parseRanges(b,text){
+  var idxs=[],bad=[];
+  String(text).split(/[,;\s]+/).filter(Boolean).forEach(function(t){
+    var m=t.match(/^(\d+)(?:[-–](\d+))?$/);
+    if(!m){bad.push(t);return;}
+    var a=+m[1],z=m[2]?+m[2]:a;
+    for(var p=a;p<=z;p++){if(b.p2i[p])idxs.push(b.p2i[p]);else bad.push(String(p));}
+  });
+  return {idxs:idxs,bad:bad};
+}
+function plan(){
+  PLAN=[];
+  if(!FP)return;
+  FP.markers.forEach(function(m,i){
+    var next=FP.markers[i+1],endStation=next?next.station:FP.last;
+    var seg={m:m,end:endStation,nr:m.nr,idxs:[],warn:[],text:''};
+    PLAN.push(seg);
+    var b=BF[m.nr];
+    if(!b){seg.warn.push('Buchfahrplan '+m.nr+' ist nicht geladen.');return;}
+    var s=b.p2i[m.page];
+    if(!s){seg.warn.push('Seite '+m.page+' gibt es im Buchfahrplan '+m.nr+' nicht.');return;}
+    var sec=b.pages[s-1].section,e=null;
+    if(next&&next.nr===m.nr){
+      var ni=b.p2i[next.page];
+      if(ni&&ni>s&&b.pages[ni-1].section===sec)e=ni-1;
+    }
+    if(e===null){
+      var key=norm(endStation),secEnd=sec>=0?b.sections[sec].end:s;
+      for(var p=s;p<=secEnd&&e===null;p++){if(b.pages[p-1].keys.has(key))e=p;}
+      if(e===null&&key.length>=5){
+        for(var q=s;q<=secEnd&&e===null;q++){
+          b.pages[q-1].keys.forEach(function(k){if(e===null&&(k.indexOf(key)>=0||key.indexOf(k)>=0)&&k.length>=5)e=q;});
+        }
+      }
+      if(e===null){e=s;seg.warn.push('Das Ende „'+endStation+'“ steht nicht im Abschnitt. Nur die Startseite ist eingetragen, bitte Seiten prüfen.');}
+    }
+    for(var x=s;x<=e;x++)seg.idxs.push(x);
+    seg.text=pagesToText(b,seg.idxs);
+  });
+}
+
+/* ---------- Anzeige ---------- */
+function renderBooks(){
+  var h='';
+  Object.keys(BF).forEach(function(nr){
+    var b=BF[nr];
+    h+='<div class="book"><b>Buchfahrplan '+esc(nr)+'</b><span class="meta">'+esc(b.name)+' · '+b.pages.length+' Seiten · '+b.sections.length+' Streckenabschnitte · '+b.nStations+' Betriebsstellen erkannt</span><button class="btn" type="button" data-rm="'+esc(nr)+'">Entfernen</button></div>';
+  });
+  $('#books').innerHTML=h;
+}
+function renderResult(){
+  var res=$('#res');
+  if(!FP){res.hidden=true;return;}
+  res.hidden=false;
+  $('#facts').innerHTML='<div><span>Zug </span><b>'+esc(FP.zug||'–')+'</b></div><div><span>Verkehrstag </span><b>'+esc(FP.tag||'–')+'</b></div><div><span>Abschnitte </span><b>'+PLAN.length+'</b></div><div><span>Seiten gesamt </span><b id="tot">0</b></div>';
+  var w='';
+  if(!FP.markers.length)w='<div class="msg warn">In der FpLO steht keine Angabe der Form „Bfpl 1234 S.56 Sp. 2c“. Es gibt daher nichts zusammenzustellen.</div>';
+  $('#warns').innerHTML=w;
+  var h='';
+  PLAN.forEach(function(s,i){
+    h+='<tr><td>'+esc(s.m.station)+'</td><td>'+esc(s.end)+'</td><td class="n">'+esc(s.nr)+' · Sp. '+esc(s.m.col)+'</td><td><input type="text" data-seg="'+i+'" id="seg-'+i+'" value="'+esc(s.text)+'" aria-label="Seiten ab '+esc(s.m.station)+'">'+s.warn.map(function(t){return '<div class="w">'+esc(t)+'</div>'}).join('')+'</td><td class="n" id="cnt-'+i+'">'+s.idxs.length+'</td></tr>';
+  });
+  $('#rows').innerHTML=h;
+  updateTotal();
+  renderThumbs();
+}
+function selection(){
+  var seen=new Set(),sel=[];
+  PLAN.forEach(function(s){s.idxs.forEach(function(i){var k=s.nr+':'+i;if(!seen.has(k)){seen.add(k);sel.push({nr:s.nr,idx:i});}});});
+  return sel;
+}
+function updateTotal(){var t=$('#tot');if(t)t.textContent=selection().length;}
+var thumbToken=0;
+async function renderThumbs(){
+  var tok=++thumbToken,box=$('#thumbs');box.innerHTML='';
+  var sel=selection().slice(0,60);
+  for(var i=0;i<sel.length;i++){
+    if(tok!==thumbToken)return;
+    var b=BF[sel[i].nr];if(!b)continue;
+    var pg=await b.doc.getPage(sel[i].idx),vp=pg.getViewport({scale:0.4});
+    var c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+    await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+    if(tok!==thumbToken)return;
+    var d=document.createElement('div');d.className='thumb';d.appendChild(c);
+    var lab=document.createElement('div');lab.textContent=sel[i].nr+' · Seite '+b.pages[sel[i].idx-1].printed;d.appendChild(lab);
+    box.appendChild(d);
+  }
+}
+
+/* ---------- Eingaben ---------- */
+async function addBfpl(files){
+  var bar=$('#bar'),bi=$('#bar-i');
+  for(var f of files){
+    bar.hidden=false;bi.style.width='0';
+    try{
+      var b=await indexBfpl(f,function(p){bi.style.width=Math.round(p*100)+'%'});
+      BF[b.nr]=b;
+    }catch(e){
+      $('#books').insertAdjacentHTML('beforeend','<div class="msg bad">'+esc(f.name)+': Die Datei lässt sich nicht lesen ('+esc(e.message||e)+').</div>');
+    }
+    renderBooks();
+  }
+  bar.hidden=true;
+  plan();renderResult();
+}
+async function setFplo(f){
+  var m=$('#fp-msg');m.innerHTML='';
+  try{FP=await readFplo(f);}
+  catch(e){FP=null;m.innerHTML='<div class="msg bad">'+esc(e.message||e)+'</div>';plan();renderResult();return;}
+  await ensureBooks();
+  plan();renderResult();
+}
+function wireDrop(id,inputId,handler,multi){
+  var d=$(id),inp=$(inputId);
+  inp.addEventListener('change',function(){var fl=Array.from(inp.files);if(fl.length)handler(multi?fl:fl[0]);inp.value='';});
+  ['dragenter','dragover'].forEach(function(ev){d.addEventListener(ev,function(e){e.preventDefault();d.classList.add('over')})});
+  ['dragleave','drop'].forEach(function(ev){d.addEventListener(ev,function(e){e.preventDefault();d.classList.remove('over')})});
+  d.addEventListener('drop',function(e){var fl=Array.from(e.dataTransfer.files).filter(function(f){return /pdf$/i.test(f.name)||f.type==='application/pdf'});if(fl.length)handler(multi?fl:fl[0]);});
+}
+wireDrop('#drop-bf','#in-bf',addBfpl,true);
+wireDrop('#drop-fp','#in-fp',setFplo,false);
+$('#books').addEventListener('click',function(e){
+  var nr=e.target.getAttribute&&e.target.getAttribute('data-rm');
+  if(nr){delete BF[nr];renderBooks();plan();renderResult();}
+});
+$('#rows').addEventListener('input',function(e){
+  var i=e.target.getAttribute('data-seg');if(i===null)return;
+  var s=PLAN[+i],b=BF[s.nr];if(!b)return;
+  var r=parseRanges(b,e.target.value);
+  s.idxs=r.idxs;s.text=e.target.value;
+  s.warn=r.bad.length?['Diese Seiten gibt es nicht: '+r.bad.join(', ')]:[];
+  $('#cnt-'+i).textContent=s.idxs.length;
+  var cell=e.target.parentNode;cell.querySelectorAll('.w').forEach(function(n){n.remove()});
+  s.warn.forEach(function(t){var d=document.createElement('div');d.className='w';d.textContent=t;cell.appendChild(d);});
+  updateTotal();
+  clearTimeout(window.__th);window.__th=setTimeout(renderThumbs,400);
+});
+
+/* ---------- PDF erstellen ---------- */
+$('#btn-make').addEventListener('click',async function(){
+  var btn=this,msg=$('#make-msg');
+  var sel=selection().filter(function(s){return BF[s.nr]});
+  if(!sel.length){msg.textContent='Es sind keine Seiten ausgewählt.';return;}
+  btn.disabled=true;msg.textContent='Erstelle das PDF ...';
+  try{
+    var PL=PDFLib,out=await PL.PDFDocument.create();
+    if(FP){
+      var fp=await PL.PDFDocument.load(FP.buf,{ignoreEncryption:true});
+      (await out.copyPages(fp,fp.getPageIndices())).forEach(function(p){out.addPage(p)});
+    }
+    var src={},order=[];
+    sel.forEach(function(s){if(order.indexOf(s.nr)<0)order.push(s.nr);});
+    for(var nr of order){
+      var d=await PL.PDFDocument.load(BF[nr].buf,{ignoreEncryption:true});
+      var want=sel.filter(function(s){return s.nr===nr}).map(function(s){return s.idx-1});
+      want.forEach(function(i){d.getPage(i).node.delete(PL.PDFName.of('Annots'));});   // Sprungmarken im Buchfahrplan nicht mitkopieren
+      var cp=await out.copyPages(d,want);
+      src[nr]=cp;
+    }
+    var pos={};
+    sel.forEach(function(s){pos[s.nr]=pos[s.nr]||0;out.addPage(src[s.nr][pos[s.nr]++]);});
+    var bytes=await out.save();
+    var name='Fahrt_'+(FP&&FP.zug?FP.zug.replace(/\s*\(.*\)\s*$/,'').replace(/[^A-Za-z0-9ÄÖÜäöüß]+/g,'_'):'Buchfahrplan')+(FP&&FP.tag?'_'+FP.tag:'')+'.pdf';
+    var url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+    var a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(url)},60000);
+    msg.textContent='Fertig: '+name+' ('+out.getPageCount()+' Seiten, '+Math.round(bytes.length/1024)+' KB)';
+  }catch(e){msg.textContent='Das hat nicht geklappt: '+(e.message||e);}
+  btn.disabled=false;
+});
+/* ---------- Supabase: Anmeldung und Buchfahrpläne holen ---------- */
+var DEFAULTS={url:'https://rzaqzrdyhvsiopdjijlb.supabase.co',key:'sb_publishable_0rrIVXPIJ5xg1uNvPhg-Tw_4hHXGMes',bucket:'Buchfahrplätze'};   // Hier die Werte des Projekts eintragen, damit sie nicht jeder eingeben muss.
+var CFG=Object.assign({},DEFAULTS);
+try{var sv=JSON.parse(localStorage.getItem('bfpl-cfg')||'{}');['url','key','bucket'].forEach(function(k){if(sv[k])CFG[k]=sv[k]});}catch(e){}
+var TOKEN=null;try{TOKEN=sessionStorage.getItem('bfpl-token');}catch(e){}
+function cfgReady(){return !!(CFG.url&&CFG.key&&CFG.bucket);}
+function base(){return CFG.url.replace(/\/+$/,'');}
+function hdrs(){return {apikey:CFG.key,Authorization:'Bearer '+(TOKEN||CFG.key)};}
+function setStatus(t,bad){$('#fp-msg').innerHTML=t?'<div class="msg'+(bad?' bad':'')+'">'+esc(t)+'</div>':'';}
+function showLogin(show){$('#card-login').hidden=!show;}
+async function sbLogin(mail,pw){
+  var r=await fetch(base()+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:CFG.key,'Content-Type':'application/json'},body:JSON.stringify({email:mail,password:pw})});
+  if(!r.ok)throw new Error('Die Anmeldung hat nicht geklappt. Bitte E-Mail und Passwort prüfen.');
+  var j=await r.json();TOKEN=j.access_token;
+  try{sessionStorage.setItem('bfpl-token',TOKEN);}catch(e){}
+}
+async function sbFind(nr){
+  var r=await fetch(base()+'/storage/v1/object/list/'+encodeURIComponent(CFG.bucket),{method:'POST',headers:Object.assign({'Content-Type':'application/json'},hdrs()),body:JSON.stringify({prefix:'',limit:200,offset:0,search:nr,sortBy:{column:'name',order:'asc'}})});
+  if(r.status===401||r.status===403){var e=new Error('auth');e.auth=true;throw e;}
+  if(!r.ok)throw new Error('Der Bucket „'+CFG.bucket+'“ lässt sich nicht lesen (Status '+r.status+').');
+  var list=await r.json(),re=new RegExp('(^|\\D)'+nr+'(\\D|$)');
+  var hit=list.filter(function(o){return o.name&&/\.pdf$/i.test(o.name)&&re.test(o.name)});
+  return hit[0]||null;
+}
+async function sbGet(name){
+  var path=name.split('/').map(encodeURIComponent).join('/');
+  var r=await fetch(base()+'/storage/v1/object/authenticated/'+encodeURIComponent(CFG.bucket)+'/'+path,{headers:hdrs()});
+  if(!r.ok&&!TOKEN)r=await fetch(base()+'/storage/v1/object/public/'+encodeURIComponent(CFG.bucket)+'/'+path);
+  if(r.status===401||r.status===403){var e=new Error('auth');e.auth=true;throw e;}
+  if(!r.ok)throw new Error('Die Datei „'+name+'“ lässt sich nicht laden (Status '+r.status+').');
+  return r.arrayBuffer();
+}
+function idb(){return new Promise(function(res,rej){var r=indexedDB.open('bfpl-cache',1);r.onupgradeneeded=function(){r.result.createObjectStore('b')};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)};});}
+async function cacheGet(key){try{var db=await idb();return await new Promise(function(res){var q=db.transaction('b').objectStore('b').get(key);q.onsuccess=function(){res(q.result)};q.onerror=function(){res(null)};});}catch(e){return null;}}
+async function cachePut(key,val){try{var db=await idb();await new Promise(function(res){var tx=db.transaction('b','readwrite');tx.objectStore('b').put(val,key);tx.oncomplete=function(){res()};tx.onerror=function(){res()};});}catch(e){}}
+async function fromCache(c,nr){
+  var doc=await openDoc(c.buf);
+  var pages=c.pages.map(function(p){return {idx:p.idx,printed:p.printed,section:p.section,names:p.names,keys:new Set(p.names.map(norm))};});
+  return {nr:nr,name:c.name,buf:c.buf,doc:doc,pages:pages,p2i:c.p2i,sections:c.sections,nStations:c.nStations};
+}
+async function loadFromSupabase(nr){
+  var obj=await sbFind(nr);
+  if(!obj)throw new Error('Im Bucket „'+CFG.bucket+'“ gibt es keine PDF-Datei mit der Nummer '+nr+' im Namen.');
+  var key=CFG.url+'|'+CFG.bucket+'|'+obj.name+'|'+(obj.updated_at||'')+'|'+(obj.metadata&&obj.metadata.size||'');
+  var c=await cacheGet(key);
+  if(c)return fromCache(c,nr);
+  setStatus('Lade Buchfahrplan '+nr+' ('+obj.name+') ...');
+  var buf=await sbGet(obj.name);
+  var bar=$('#bar'),bi=$('#bar-i');bar.hidden=false;bi.style.width='0';
+  setStatus('Lese Buchfahrplan '+nr+' ein ...');
+  var b=await indexBfpl(new File([buf],obj.name,{type:'application/pdf'}),function(p){bi.style.width=Math.round(p*100)+'%'},nr);
+  bar.hidden=true;
+  cachePut(key,{buf:buf,name:b.name,pages:b.pages.map(function(p){return {idx:p.idx,printed:p.printed,section:p.section,names:p.names}}),p2i:b.p2i,sections:b.sections,nStations:b.nStations});
+  return b;
+}
+async function ensureBooks(){
+  var need=[];FP.markers.forEach(function(m){if(!BF[m.nr]&&need.indexOf(m.nr)<0)need.push(m.nr);});
+  if(!need.length){setStatus('');return;}
+  if(!cfgReady()){setStatus('Es sind keine Buchfahrpläne geladen und keine Supabase-Quelle eingerichtet. Trage unten unter „Quelle der Buchfahrpläne“ die Projektdaten ein oder lade die Buchfahrplan-PDFs selbst.',true);return;}
+  var errs=[];
+  for(var i=0;i<need.length;i++){
+    try{BF[need[i]]=await loadFromSupabase(need[i]);}
+    catch(e){
+      if(e.auth){showLogin(true);errs.push('Für Buchfahrplan '+need[i]+' ist eine Anmeldung nötig. Melde dich oben an und lade die FpLO danach erneut.');break;}
+      errs.push(e.message||String(e));
+    }
+  }
+  renderBooks();
+  setStatus(errs.join(' '),errs.length>0);
+  if(!errs.length)setStatus('');
+}
+$('#lg-btn').addEventListener('click',async function(){
+  var msg=$('#lg-msg');msg.textContent='Melde an ...';
+  try{await sbLogin($('#lg-mail').value.trim(),$('#lg-pw').value);$('#lg-pw').value='';showLogin(false);msg.textContent='';setStatus('Angemeldet. Lade die FpLO jetzt erneut hoch.');}
+  catch(e){msg.textContent=e.message||String(e);}
+});
+['url','key','bucket'].forEach(function(k){
+  var el=$('#cf-'+k);el.value=CFG[k]||'';
+  el.addEventListener('input',function(){CFG[k]=el.value.trim();try{localStorage.setItem('bfpl-cfg',JSON.stringify({url:CFG.url,key:CFG.key,bucket:CFG.bucket}));}catch(e){}});
+});
+
+window.__bfpl={BF:function(){return BF},FP:function(){return FP},PLAN:function(){return PLAN}};
+})();
+</script>
+</body>
+</html>
